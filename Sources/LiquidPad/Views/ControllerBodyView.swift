@@ -173,6 +173,10 @@ private struct MinimalControls: View {
                     Button("需要輔助使用權限…") { state.requestAccessibility() }
                     Divider()
                 }
+                if state.updater.phase == .available, let release = state.updater.release {
+                    Button("更新到 \(release.version)") { state.updater.install() }
+                    Divider()
+                }
                 Button("放大") { state.onResize?(1.15) }
                 Button("縮小") { state.onResize?(1 / 1.15) }
                 Divider()

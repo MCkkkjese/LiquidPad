@@ -61,6 +61,7 @@ final class GamepadState {
     }
     private(set) var capturing: InputTarget?
 
+    let updater = Updater()
     let dsuPort: UInt16 = 26760
     @ObservationIgnored var onAlwaysOnTopChanged: ((Bool) -> Void)?
     @ObservationIgnored var onEditingChanged: ((Bool) -> Void)?

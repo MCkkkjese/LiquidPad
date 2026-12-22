@@ -44,8 +44,34 @@ struct SettingsView: View {
                     Text("可從選單列的手柄圖示重新開啟視窗。")
                 }
             }
+            updates
         }
         .formStyle(.grouped)
+    }
+
+    private var updates: some View {
+        @Bindable var updater = state.updater
+        return Section("更新") {
+            Toggle("自動檢查更新", isOn: $updater.autoCheck)
+            LabeledContent("目前版本 \(updater.currentVersion)") {
+                switch updater.phase {
+                case .checking: Text("正在檢查…")
+                case .installing: Text("正在更新…")
+                case .available: Button("更新到 \(updater.release?.version ?? "")") { updater.install() }
+                case .failed(let message):
+                    HStack {
+                        Text(message).foregroundStyle(.orange)
+                        Button("手動下載") { updater.openReleasePage() }
+                        Button("重試") { updater.release == nil ? updater.check(manual: true) : updater.install() }
+                    }
+                case .idle, .upToDate:
+                    HStack {
+                        if updater.phase == .upToDate { Text("已是最新版本") }
+                        Button("檢查更新") { updater.check(manual: true) }
+                    }
+                }
+            }
+        }
     }
 
     private var remote: some View {

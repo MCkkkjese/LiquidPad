@@ -109,6 +109,7 @@ struct ContentView: View {
                     .foregroundStyle(state.dsuFailed ? .orange : .green)
                     .lineLimit(1)
             }
+            updateStatus
             Spacer(minLength: 0)
             Toggle("點按鎖定", isOn: $state.latchMode).help("點一下按住，再點一下放開；適合無法同時按多個按鈕的遠端操作")
             Toggle("置頂", isOn: $state.alwaysOnTop)
@@ -120,6 +121,27 @@ struct ContentView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(.black.opacity(0.25))
+    }
+
+    /// 只在有新版本時出現。
+    @ViewBuilder
+    private var updateStatus: some View {
+        if let release = state.updater.release {
+            switch state.updater.phase {
+            case .installing:
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("正在更新…")
+                }
+            case .failed(let message):
+                Button("更新失敗，手動下載") { state.updater.openReleasePage() }
+                    .help(message)
+            default:
+                Button("更新到 \(release.version)") { state.updater.install() }
+                    .buttonStyle(.borderedProminent)
+                    .help("下載並安裝新版本，完成後會自動重新開啟")
+            }
+        }
     }
 }
 

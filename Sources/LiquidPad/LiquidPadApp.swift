@@ -49,6 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         state.onOpenSettings = { [weak self] in self?.showSettings() }
         observeSystem()
         showPad()
+        state.updater.finishUpdate(accessibilityGranted: state.accessibilityGranted)
+        state.updater.start()
     }
 
     // MARK: - 視窗
@@ -204,6 +206,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         add(to: menu, panel.isVisible ? "隱藏手柄" : "顯示手柄", #selector(togglePad))
         add(to: menu, "極簡顯示", #selector(toggleMinimal)).state = state.minimalMode ? .on : .off
         add(to: menu, "設定…", #selector(showSettings))
+        if state.updater.phase == .available, let release = state.updater.release {
+            add(to: menu, "更新到 \(release.version)", #selector(installUpdate))
+        }
         menu.addItem(.separator())
         add(to: menu, "鍵盤輸出", #selector(toggleKeyboard)).state = state.keyboardEnabled ? .on : .off
         add(to: menu, "DSU 模擬器輸出", #selector(toggleDSU)).state = state.dsuEnabled ? .on : .off
@@ -212,6 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     @objc private func toggleMinimal() { state.minimalMode.toggle(); showPad() }
+    @objc private func installUpdate() { state.updater.install() }
     @objc private func toggleKeyboard() { state.keyboardEnabled.toggle() }
     @objc private func toggleDSU() { state.dsuEnabled.toggle() }
 
