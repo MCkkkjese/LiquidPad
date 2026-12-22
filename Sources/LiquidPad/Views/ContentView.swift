@@ -32,7 +32,7 @@ struct ContentView: View {
     }
 
     private var toolbar: some View {
-        HStack(spacing: 8) {
+        HStack(alignment: .bottom, spacing: 8) {
             Picker("手柄", selection: $state.controllerType) {
                 ForEach(ControllerType.allCases) { Text($0.displayName).tag($0) }
             }
@@ -40,19 +40,26 @@ struct ContentView: View {
 
             Spacer(minLength: 0)
 
-            Picker("按鍵標示", selection: $state.labelMode) {
-                ForEach(LabelMode.allCases) { Text($0.title).tag($0) }
+            VStack(spacing: 4) {
+                Text("顯示方式")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                Picker("顯示方式", selection: $state.labelMode) {
+                    ForEach(LabelMode.allCases) { Text($0.title).tag($0) }
+                }
             }
-            .frame(maxWidth: 180)
+            .frame(width: 180)
             .help("按鈕上要顯示手柄標示、鍵盤按鍵，或兩者都顯示")
 
             Toggle(isOn: $state.isEditing) { Label("編輯按鍵", systemImage: "keyboard") }
                 .toggleStyle(.button)
 
-            Button { state.minimalMode = true } label: { Label("極簡", systemImage: "gamecontroller.fill") }
+            Button { state.minimalMode = true } label: { Label("極簡顯示", systemImage: "gamecontroller.fill") }
                 .help("只顯示手柄，隱藏視窗其他部分")
 
-            Button { state.onOpenSettings?() } label: { Label("設定", systemImage: "gearshape.fill") }
+            Button { state.onOpenSettings?() } label: { Label("設定", systemImage: "gearshape.fill").labelStyle(.iconOnly) }
+                .help("設定")
         }
         .pickerStyle(.segmented)
         .labelsHidden()
@@ -68,7 +75,7 @@ struct ContentView: View {
                 KeyMenu(state: state, target: target, title: "從清單選擇").fixedSize()
                 Button("取消") { state.endCapture() }
             } else {
-                Text("點一下手柄上的按鈕，再按鍵盤按鍵來更換對應。")
+                Text("點手柄按鈕，再按鍵盤按鍵")
                 Spacer()
                 Button("完成") { state.isEditing = false }
             }
@@ -78,9 +85,9 @@ struct ContentView: View {
 
     private var permissionBanner: some View {
         HStack {
-            Label("需要「輔助使用」權限，才能把按鈕送成鍵盤輸入。", systemImage: "exclamationmark.triangle.fill")
+            Label("需要「輔助使用」權限才能輸出按鍵", systemImage: "exclamationmark.triangle.fill")
             Spacer()
-            Button("開啟權限設定") { state.requestAccessibility() }
+            Button("前往開啟") { state.requestAccessibility() }
         }
         .banner(.yellow)
     }
@@ -95,10 +102,11 @@ struct ContentView: View {
                 }
             }
             .lineLimit(1)
-            if state.dsuEnabled {
-                Label(state.dsuFailed ? "DSU 連接埠被占用" : state.dsuClientCount > 0 ? "DSU 已連線" : "DSU 待命",
+            // 待命時不顯示，只在連線或出錯時提示。
+            if state.dsuEnabled && (state.dsuFailed || state.dsuClientCount > 0) {
+                Label(state.dsuFailed ? "DSU 連接埠被占用" : "DSU 已連線",
                       systemImage: "antenna.radiowaves.left.and.right")
-                    .foregroundStyle(state.dsuFailed ? .orange : state.dsuClientCount > 0 ? .green : .secondary)
+                    .foregroundStyle(state.dsuFailed ? .orange : .green)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)

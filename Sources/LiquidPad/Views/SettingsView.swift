@@ -19,7 +19,7 @@ struct SettingsView: View {
                 Picker("手柄樣式", selection: $state.controllerType) {
                     ForEach(ControllerType.allCases) { Text($0.displayName).tag($0) }
                 }
-                Picker("按鈕標示", selection: $state.labelMode) {
+                Picker("顯示方式", selection: $state.labelMode) {
                     ForEach(LabelMode.allCases) { Text($0.title).tag($0) }
                 }
                 Toggle("視窗保持在最上層", isOn: $state.alwaysOnTop)
