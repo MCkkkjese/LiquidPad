@@ -1,0 +1,136 @@
+import SwiftUI
+
+struct ContentView: View {
+    @Bindable var state: GamepadState
+
+    static let background = Color(red: 0.105, green: 0.115, blue: 0.14)
+
+    var body: some View {
+        VStack(spacing: 0) {
+            toolbar.padding(.horizontal, 16).padding(.vertical, 10)
+            if state.isEditing { editBanner } else if state.keyboardEnabled && !state.accessibilityGranted { permissionBanner }
+            ControllerBodyView(state: state).padding(.horizontal, 20).padding(.vertical, 14)
+            statusBar
+        }
+        .frame(minWidth: 720, minHeight: 540)
+        .background(Self.background)
+        .tint(state.controllerType.accentColor)
+        .environment(\.colorScheme, .dark)
+        .transaction { if state.remoteOptimized { $0.animation = nil } }
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: 12) {
+            Picker("手柄", selection: $state.controllerType) {
+                ForEach(ControllerType.allCases) { Text($0.displayName).tag($0) }
+            }
+            .frame(maxWidth: 300)
+
+            Spacer(minLength: 0)
+
+            Picker("按鍵標示", selection: $state.labelMode) {
+                ForEach(LabelMode.allCases) { Text($0.title).tag($0) }
+            }
+            .frame(maxWidth: 180)
+            .help("按鈕上要顯示手柄標示、鍵盤按鍵，或兩者都顯示")
+
+            Toggle(isOn: $state.isEditing) { Label("編輯按鍵", systemImage: "keyboard") }
+                .toggleStyle(.button)
+
+            Button { state.onOpenSettings?() } label: { Label("設定", systemImage: "gearshape.fill") }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .labelStyle(.titleAndIcon)
+        .controlSize(.large)
+    }
+
+    private var editBanner: some View {
+        HStack {
+            if let target = state.capturing {
+                Text("「\(state.controllerType.title(for: target))」：請按下鍵盤按鍵").bold()
+                Spacer()
+                KeyMenu(state: state, target: target, title: "從清單選擇").fixedSize()
+                Button("取消") { state.endCapture() }
+            } else {
+                Text("點一下手柄上的按鈕，再按鍵盤按鍵來更換對應。")
+                Spacer()
+                Button("完成") { state.isEditing = false }
+            }
+        }
+        .banner(.orange)
+    }
+
+    private var permissionBanner: some View {
+        HStack {
+            Label("需要「輔助使用」權限，才能把按鈕送成鍵盤輸入。", systemImage: "exclamationmark.triangle.fill")
+            Spacer()
+            Button("開啟權限設定") { state.requestAccessibility() }
+        }
+        .banner(.yellow)
+    }
+
+    private var statusBar: some View {
+        HStack(spacing: 16) {
+            Group {
+                if let app = state.targetAppName {
+                    Label("輸出到：\(app)", systemImage: "arrow.right.circle.fill")
+                } else {
+                    Label("請先點一下遊戲視窗", systemImage: "cursorarrow.click")
+                }
+            }
+            .lineLimit(1)
+            if state.dsuEnabled {
+                Label(state.dsuFailed ? "DSU 連接埠被占用" : state.dsuClientCount > 0 ? "DSU 已連線" : "DSU 待命",
+                      systemImage: "antenna.radiowaves.left.and.right")
+                    .foregroundStyle(state.dsuFailed ? .orange : state.dsuClientCount > 0 ? .green : .secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Toggle("點按鎖定", isOn: $state.latchMode).help("點一下按住，再點一下放開；適合無法同時按多個按鈕的遠端操作")
+            Toggle("置頂", isOn: $state.alwaysOnTop)
+            Button("全部放開") { state.releaseAll() }
+        }
+        .toggleStyle(.checkbox)
+        .font(.system(size: 13))
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.black.opacity(0.25))
+    }
+}
+
+private extension View {
+    func banner(_ color: Color) -> some View {
+        font(.system(size: 13))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14)
+            .frame(height: 42)
+            .background(color.opacity(0.22), in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 16)
+    }
+}
+
+/// 從清單挑按鍵；給遠端無法直接送出的按鍵使用。
+struct KeyMenu: View {
+    let state: GamepadState
+    let target: InputTarget
+    var title = "選擇"
+
+    var body: some View {
+        Menu(title) {
+            ForEach(KeyCatalog.groups) { group in
+                Menu(group.id) {
+                    ForEach(group.keys, id: \.code) { key in
+                        Button(key.name) { state.setBinding(key.code, for: target) }
+                    }
+                }
+            }
+            Divider()
+            Button("恢復預設（\(KeyCatalog.name(target.defaultKeyCode))）") {
+                state.setBinding(target.defaultKeyCode, for: target)
+            }
+            Button("清除") { state.setBinding(nil, for: target) }
+        }
+    }
+}
