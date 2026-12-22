@@ -43,6 +43,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         setupPanel()
         state.onAlwaysOnTopChanged = { [weak self] in self?.applyLevel($0) }
         state.onEditingChanged = { [weak self] in self?.panel.acceptsKeyboard = $0 }
+        state.onMinimalModeChanged = { [weak self] in self?.applyMinimal($0) }
+        state.onResize = { [weak self] in self?.scalePad(by: $0) }
+        state.onHide = { [weak self] in self?.panel.close() }
         state.onOpenSettings = { [weak self] in self?.showSettings() }
         observeSystem()
         showPad()
@@ -67,6 +70,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         panel.center()
         panel.setFrameAutosaveName("PadWindow")
         applyLevel(state.alwaysOnTop)
+        applyMinimal(state.minimalMode)
+    }
+
+    /// 極簡顯示時把標題列與背景都變透明，透明處的點擊會直接落到後面的視窗。
+    private func applyMinimal(_ minimal: Bool) {
+        let frame = panel.frame // 切換 styleMask 會改變視窗高度，之後還原
+        if minimal { panel.styleMask.insert(.fullSizeContentView) } else { panel.styleMask.remove(.fullSizeContentView) }
+        panel.titleVisibility = minimal ? .hidden : .visible
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            panel.standardWindowButton(button)?.isHidden = minimal
+        }
+        panel.isOpaque = !minimal
+        panel.backgroundColor = minimal ? .clear : NSColor(ContentView.background)
+        panel.hasShadow = !minimal
+        if !minimal, frame.width < 780 || frame.height < 600 {
+            resizePad(to: NSSize(width: 900, height: 732))
+        } else {
+            panel.setFrame(frame, display: true)
+        }
+    }
+
+    /// 以視窗中心縮放，並留在螢幕範圍內。
+    private func resizePad(to size: NSSize) {
+        let old = panel.frame
+        var frame = NSRect(x: old.midX - size.width / 2, y: old.midY - size.height / 2, width: size.width, height: size.height)
+        if let area = (panel.screen ?? NSScreen.main)?.visibleFrame {
+            frame.size.width = min(frame.width, area.width)
+            frame.size.height = min(frame.height, area.height)
+            frame.origin.x = min(max(frame.minX, area.minX), area.maxX - frame.width)
+            frame.origin.y = min(max(frame.minY, area.minY), area.maxY - frame.height)
+        }
+        panel.setFrame(frame, display: true)
+    }
+
+    private func scalePad(by factor: Double) {
+        let width = min(max(panel.frame.width * factor, 380), 1600)
+        let ratio = width / panel.frame.width
+        resizePad(to: NSSize(width: width, height: panel.frame.height * ratio))
     }
 
     private func applyLevel(_ onTop: Bool) {
@@ -161,6 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         add(to: menu, panel.isVisible ? "隱藏手柄" : "顯示手柄", #selector(togglePad))
+        add(to: menu, "極簡顯示", #selector(toggleMinimal)).state = state.minimalMode ? .on : .off
         add(to: menu, "設定…", #selector(showSettings))
         menu.addItem(.separator())
         add(to: menu, "鍵盤輸出", #selector(toggleKeyboard)).state = state.keyboardEnabled ? .on : .off
@@ -169,6 +211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         menu.addItem(withTitle: "結束 LiquidPad", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
     }
 
+    @objc private func toggleMinimal() { state.minimalMode.toggle(); showPad() }
     @objc private func toggleKeyboard() { state.keyboardEnabled.toggle() }
     @objc private func toggleDSU() { state.dsuEnabled.toggle() }
 
@@ -187,6 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
         let window = NSMenu(title: "視窗")
         add(to: window, "顯示手柄", #selector(showPad), key: "0")
+        add(to: window, "切換極簡顯示", #selector(toggleMinimal), key: "1")
         add(to: window, "縮到最小", #selector(minimizeFrontWindow), key: "m")
         add(to: window, "關閉視窗", #selector(closeFrontWindow), key: "w")
 

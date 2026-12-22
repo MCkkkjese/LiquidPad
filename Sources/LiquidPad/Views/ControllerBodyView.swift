@@ -54,6 +54,7 @@ struct ControllerBodyView: View {
                     case .playstation: symmetric
                     case .retro: retro
                     }
+                    if state.minimalMode { MinimalControls(state: state).offset(y: type == .retro ? 104 : 146) }
                 }
                 .frame(width: bodySize.width, height: bodySize.height)
             }
@@ -67,6 +68,9 @@ struct ControllerBodyView: View {
         let shape = ControllerSilhouette(isRetro: type == .retro)
         return shape
             .fill(LinearGradient(colors: type.shellColors, startPoint: .top, endPoint: .bottom))
+            .contentShape(shape)
+            .gesture(WindowDragGesture(), isEnabled: state.minimalMode)
+            .allowsWindowActivationEvents(true)
             .overlay(shape.strokeBorder(.white.opacity(type.isLightShell ? 0.7 : 0.14), lineWidth: 1.5))
             .shadow(color: .black.opacity(state.remoteOptimized ? 0 : 0.45), radius: 22, y: 12)
     }
@@ -148,5 +152,59 @@ struct ControllerBodyView: View {
 
     private func round(_ button: GamepadButton, _ size: CGFloat, _ font: CGFloat) -> some View {
         PadButton(state: state, button: button, shape: Circle(), width: size, height: size, fontSize: font)
+    }
+}
+
+/// 極簡顯示時留在手柄上的兩個小按鈕：回到完整視窗，以及常用選單。
+private struct MinimalControls: View {
+    @Bindable var state: GamepadState
+
+    private var needsPermission: Bool { state.keyboardEnabled && !state.accessibilityGranted }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button { state.minimalMode = false } label: { icon("macwindow") }
+                .buttonStyle(.plain)
+                .help("回到完整視窗")
+                .accessibilityLabel("結束極簡顯示")
+
+            Menu {
+                if needsPermission {
+                    Button("需要輔助使用權限…") { state.requestAccessibility() }
+                    Divider()
+                }
+                Button("放大") { state.onResize?(1.15) }
+                Button("縮小") { state.onResize?(1 / 1.15) }
+                Divider()
+                Picker("手柄樣式", selection: $state.controllerType) {
+                    ForEach(ControllerType.allCases) { Text($0.displayName).tag($0) }
+                }
+                Picker("按鈕標示", selection: $state.labelMode) {
+                    ForEach(LabelMode.allCases) { Text($0.title).tag($0) }
+                }
+                Toggle("點按鎖定", isOn: $state.latchMode)
+                Button("全部放開") { state.releaseAll() }
+                Divider()
+                Button("設定…") { state.onOpenSettings?() }
+                Button("隱藏手柄") { state.onHide?() }
+                Button("結束極簡顯示") { state.minimalMode = false }
+            } label: {
+                icon(needsPermission ? "exclamationmark" : "ellipsis")
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("選單")
+        }
+    }
+
+    private func icon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 14, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 34, height: 34)
+            .background(needsPermission && name == "exclamationmark" ? Color.orange : .black.opacity(0.45), in: Circle())
+            .contentShape(Circle())
     }
 }

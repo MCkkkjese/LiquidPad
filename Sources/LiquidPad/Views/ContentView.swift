@@ -6,21 +6,33 @@ struct ContentView: View {
     static let background = Color(red: 0.105, green: 0.115, blue: 0.14)
 
     var body: some View {
+        Group {
+            if state.minimalMode {
+                ControllerBodyView(state: state)
+                    .padding(8)
+                    .frame(minWidth: 360, minHeight: 250)
+            } else {
+                full
+            }
+        }
+        .tint(state.controllerType.accentColor)
+        .environment(\.colorScheme, .dark)
+        .transaction { if state.remoteOptimized { $0.animation = nil } }
+    }
+
+    private var full: some View {
         VStack(spacing: 0) {
             toolbar.padding(.horizontal, 16).padding(.vertical, 10)
             if state.isEditing { editBanner } else if state.keyboardEnabled && !state.accessibilityGranted { permissionBanner }
             ControllerBodyView(state: state).padding(.horizontal, 20).padding(.vertical, 14)
             statusBar
         }
-        .frame(minWidth: 720, minHeight: 540)
+        .frame(minWidth: 780, minHeight: 540)
         .background(Self.background)
-        .tint(state.controllerType.accentColor)
-        .environment(\.colorScheme, .dark)
-        .transaction { if state.remoteOptimized { $0.animation = nil } }
     }
 
     private var toolbar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Picker("手柄", selection: $state.controllerType) {
                 ForEach(ControllerType.allCases) { Text($0.displayName).tag($0) }
             }
@@ -36,6 +48,9 @@ struct ContentView: View {
 
             Toggle(isOn: $state.isEditing) { Label("編輯按鍵", systemImage: "keyboard") }
                 .toggleStyle(.button)
+
+            Button { state.minimalMode = true } label: { Label("極簡", systemImage: "gamecontroller.fill") }
+                .help("只顯示手柄，隱藏視窗其他部分")
 
             Button { state.onOpenSettings?() } label: { Label("設定", systemImage: "gearshape.fill") }
         }

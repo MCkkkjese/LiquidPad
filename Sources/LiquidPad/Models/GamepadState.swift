@@ -33,6 +33,15 @@ final class GamepadState {
     var minimumHoldMS: Double { didSet { store.set(minimumHoldMS, forKey: "minimumHoldMS") } }
     /// 點一下按住、再點一下放開。
     var latchMode: Bool { didSet { releaseAll(); store.set(latchMode, forKey: "latchMode") } }
+    /// 極簡顯示：只留下手柄本體，視窗其餘部分透明。
+    var minimalMode: Bool {
+        didSet {
+            guard minimalMode != oldValue else { return }
+            store.set(minimalMode, forKey: "minimalMode")
+            if minimalMode { isEditing = false }
+            onMinimalModeChanged?(minimalMode)
+        }
+    }
     private(set) var bindings: [String: UInt16] = [:]
 
     // MARK: 即時狀態
@@ -55,6 +64,10 @@ final class GamepadState {
     let dsuPort: UInt16 = 26760
     @ObservationIgnored var onAlwaysOnTopChanged: ((Bool) -> Void)?
     @ObservationIgnored var onEditingChanged: ((Bool) -> Void)?
+    @ObservationIgnored var onMinimalModeChanged: ((Bool) -> Void)?
+    /// 極簡顯示時縮放視窗；參數為倍率。
+    @ObservationIgnored var onResize: ((Double) -> Void)?
+    @ObservationIgnored var onHide: (() -> Void)?
     @ObservationIgnored var onOpenSettings: (() -> Void)?
     @ObservationIgnored private let engine = InputOutputEngine()
     @ObservationIgnored private let store = UserDefaults.standard
@@ -65,7 +78,7 @@ final class GamepadState {
     init() {
         store.register(defaults: [
             "keyboardEnabled": true, "dsuEnabled": true, "alwaysOnTop": true, "runInBackground": true,
-            "remoteOptimized": true, "minimumHoldMS": 80.0, "latchMode": false
+            "remoteOptimized": true, "minimumHoldMS": 80.0, "latchMode": false, "minimalMode": false
         ])
         controllerType = ControllerType(rawValue: store.string(forKey: "controllerType") ?? "") ?? .xbox
         labelMode = LabelMode(rawValue: store.string(forKey: "labelMode") ?? "") ?? .both
@@ -76,6 +89,7 @@ final class GamepadState {
         remoteOptimized = store.bool(forKey: "remoteOptimized")
         minimumHoldMS = store.double(forKey: "minimumHoldMS")
         latchMode = store.bool(forKey: "latchMode")
+        minimalMode = store.bool(forKey: "minimalMode")
 
         let saved = store.dictionary(forKey: "bindings") as? [String: Int]
         for target in InputTarget.all {
