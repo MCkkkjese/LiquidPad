@@ -72,3 +72,7 @@
 | `Sources/LiquidPad/Models` | 手柄外觀、按鍵對應與輸入狀態 |
 | `Sources/LiquidPad/Engine` | 鍵盤事件輸出與 DSU 伺服器 |
 | `Sources/LiquidPad/Views` | 手柄、編輯模式與設定介面 |
+
+## 授權
+
+以 [MIT 授權條款](LICENSE) 釋出，可以自由使用、修改與散布，只需保留著作權聲明。
