@@ -145,6 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         settingsWindow?.level = panel.level
         NSApp.activate()
         settingsWindow?.makeKeyAndOrderFront(nil)
+        settingsWindow?.makeFirstResponder(nil) // 不要一開啟就在分頁上顯示焦點框
     }
 
     func windowWillClose(_ notification: Notification) {

@@ -8,6 +8,7 @@ struct SettingsView: View {
             Tab("按鍵對應", systemImage: "keyboard") { KeyMapSettings(state: state) }
             Tab("一般", systemImage: "gearshape") { general }
             Tab("遠端使用", systemImage: "display") { remote }
+            Tab("關於", systemImage: "info.circle") { about }
         }
         .padding(.top, 10)
         .frame(minWidth: 560, minHeight: 520)
@@ -44,16 +45,36 @@ struct SettingsView: View {
                     Text("可從選單列的手柄圖示重新開啟視窗。")
                 }
             }
-            updates
         }
         .formStyle(.grouped)
+    }
+
+    private var about: some View {
+        VStack(spacing: 0) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 112, height: 112)
+                .accessibilityHidden(true)
+            Text("LiquidPad").font(.system(size: 26, weight: .bold)).padding(.top, 6)
+            Text("版本 \(state.updater.currentVersion)").foregroundStyle(.secondary).padding(.top, 2)
+            Form {
+                Section("GitHub") {
+                    LabeledContent("作者") { Link("MCkkkjese", destination: URL(string: "https://github.com/MCkkkjese")!) }
+                    LabeledContent("專案") { Link("MCkkkjese/LiquidPad", destination: URL(string: "https://github.com/MCkkkjese/LiquidPad")!) }
+                }
+                updates
+            }
+            .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+        }
+        .padding(.top, 20)
     }
 
     private var updates: some View {
         @Bindable var updater = state.updater
         return Section("更新") {
             Toggle("自動檢查更新", isOn: $updater.autoCheck)
-            LabeledContent("目前版本 \(updater.currentVersion)") {
+            LabeledContent("軟體更新") {
                 switch updater.phase {
                 case .checking: Text("正在檢查…")
                 case .installing: Text("正在更新…")
