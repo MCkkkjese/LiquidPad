@@ -173,11 +173,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     // MARK: - 系統狀態
     private func observeSystem() {
         let center = NSWorkspace.shared.notificationCenter
-        center.addObserver(self, selector: #selector(frontAppChanged), name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didLaunchApplicationNotification,
+                     NSWorkspace.didTerminateApplicationNotification] {
+            center.addObserver(self, selector: #selector(appsChanged), name: name, object: nil)
+        }
         for name in [NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.willSleepNotification] {
             center.addObserver(self, selector: #selector(releaseEverything), name: name, object: nil)
         }
-        frontAppChanged()
         Task { [state] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(2))
@@ -186,10 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
     }
 
-    @objc private func frontAppChanged() {
-        let app = NSWorkspace.shared.frontmostApplication
-        state.targetAppName = app?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : app?.localizedName
-    }
+    @objc private func appsChanged() { state.refreshApps() }
 
     @objc private func releaseEverything() { state.releaseAll() }
 

@@ -186,6 +186,7 @@ private struct MinimalControls: View {
                 Picker("顯示方式", selection: $state.labelMode) {
                     ForEach(LabelMode.allCases) { Text($0.title).tag($0) }
                 }
+                OutputPicker(state: state)
                 Toggle("點按鎖定", isOn: $state.latchMode)
                 Button("全部放開") { state.releaseAll() }
                 Divider()

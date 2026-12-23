@@ -12,8 +12,12 @@ struct GamepadSnapshot: Sendable {
 
 @MainActor
 final class InputOutputEngine {
+    /// 按鍵要送到哪裡。
+    enum Route: Equatable { case front, process(pid_t) }
+
     /// 每個鍵目前被幾個輸入按住；多個按鈕共用同一鍵時，全部放開才送出 key up。
-    private var heldKeys: [UInt16: Int] = [:]
+    /// 放開一定送到當初按下的地方，否則切換視窗後按鍵會卡住。
+    private var heldKeys: [UInt16: (count: Int, route: Route)] = [:]
     private let dsuServer = DSUCemuhookServer()
 
     /// (連線中的模擬器數量, 連接埠是否成功開啟)
@@ -25,24 +29,39 @@ final class InputOutputEngine {
         AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt" as CFString: prompt] as CFDictionary)
     }
 
-    func setKey(_ keyCode: UInt16, down: Bool) {
-        let count = heldKeys[keyCode] ?? 0
+    /// `route` 為 nil 時不送出新的按下，但仍會放開已按住的鍵。
+    func setKey(_ keyCode: UInt16, down: Bool, route: Route?) {
         if down {
-            heldKeys[keyCode] = count + 1
-            if count == 0 { post(keyCode, down: true) }
-        } else if count > 0 {
-            heldKeys[keyCode] = count == 1 ? nil : count - 1
-            if count == 1 { post(keyCode, down: false) }
+            if let held = heldKeys[keyCode] {
+                heldKeys[keyCode] = (held.count + 1, held.route)
+            } else if let route {
+                heldKeys[keyCode] = (1, route)
+                post(keyCode, down: true, to: route)
+            }
+        } else if let held = heldKeys[keyCode] {
+            heldKeys[keyCode] = held.count == 1 ? nil : (held.count - 1, held.route)
+            if held.count == 1 { post(keyCode, down: false, to: held.route) }
         }
     }
 
+    /// 把 App 切到最前面。一般的 activate() 在自己不是前景 App 時會被系統忽略，所以走輔助使用。
+    func bringToFront(_ pid: pid_t) -> Bool {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.5)
+        return AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue) == .success
+    }
+
     func releaseAllKeys() {
-        for keyCode in heldKeys.keys { post(keyCode, down: false) }
+        for (keyCode, held) in heldKeys { post(keyCode, down: false, to: held.route) }
         heldKeys.removeAll()
     }
 
-    private func post(_ keyCode: UInt16, down: Bool) {
-        CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(keyCode), keyDown: down)?.post(tap: .cghidEventTap)
+    private func post(_ keyCode: UInt16, down: Bool, to route: Route) {
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(keyCode), keyDown: down)
+        switch route {
+        case .front: event?.post(tap: .cghidEventTap)
+        case .process(let pid): event?.postToPid(pid)
+        }
     }
 
     func startDSUServer(port: UInt16) {

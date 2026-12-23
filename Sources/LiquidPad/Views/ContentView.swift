@@ -94,14 +94,20 @@ struct ContentView: View {
 
     private var statusBar: some View {
         HStack(spacing: 16) {
-            Group {
-                if let app = state.targetAppName {
-                    Label("輸出到：\(app)", systemImage: "arrow.right.circle.fill")
-                } else {
-                    Label("請先點一下遊戲視窗", systemImage: "cursorarrow.click")
+            Menu {
+                OutputPicker(state: state).pickerStyle(.inline)
+                if state.outputApp != nil {
+                    Divider()
+                    Toggle("按下時切到該 App", isOn: $state.bringToFront)
                 }
+            } label: {
+                Label(outputTitle, systemImage: outputMissing ? "exclamationmark.triangle.fill" : "arrow.right.circle.fill")
+                    .labelStyle(.titleAndIcon)
+                    .lineLimit(1)
             }
-            .lineLimit(1)
+            .fixedSize()
+            .tint(outputMissing ? .orange : nil)
+            .help("選擇按鍵要送到哪個 App；指定後，遊戲在背景也能操作")
             // 待命時不顯示，只在連線或出錯時提示。
             if state.dsuEnabled && (state.dsuFailed || state.dsuClientCount > 0) {
                 Label(state.dsuFailed ? "DSU 連接埠被占用" : "DSU 已連線",
@@ -121,6 +127,13 @@ struct ContentView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(.black.opacity(0.25))
+    }
+
+    private var outputMissing: Bool { state.outputApp != nil && state.outputPID == nil }
+
+    private var outputTitle: String {
+        if let app = state.outputApp { return outputMissing ? "\(app.name) 未開啟" : "只輸出到：\(app.name)" }
+        return state.frontAppName.map { "輸出到：\($0)" } ?? "選擇輸出 App"
     }
 
     /// 只在有新版本時出現。
@@ -153,6 +166,22 @@ private extension View {
             .frame(height: 42)
             .background(color.opacity(0.22), in: RoundedRectangle(cornerRadius: 10))
             .padding(.horizontal, 16)
+    }
+}
+
+/// 選擇按鍵要送到哪個 App。
+struct OutputPicker: View {
+    @Bindable var state: GamepadState
+
+    var body: some View {
+        Picker("輸出到", selection: $state.outputApp) {
+            Text("最前面的 App").tag(OutputApp?.none)
+            Divider()
+            if let app = state.outputApp, !state.runningApps.contains(app) {
+                Text("\(app.name)（未開啟）").tag(Optional(app))
+            }
+            ForEach(state.runningApps) { Text($0.name).tag(Optional($0)) }
+        }
     }
 }
 

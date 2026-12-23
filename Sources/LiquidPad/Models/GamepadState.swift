@@ -14,6 +14,16 @@ enum LabelMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// 可以指定為輸出目標的 App。
+struct OutputApp: Hashable, Identifiable, Sendable {
+    let id: String
+    let name: String
+
+    // 名稱會隨系統語言改變，只比對識別碼。
+    static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
 @MainActor
 @Observable
 final class GamepadState {
@@ -43,6 +53,18 @@ final class GamepadState {
         }
     }
     private(set) var bindings: [String: UInt16] = [:]
+    /// 指定的輸出目標；nil 代表送到最前面的 App。
+    var outputApp: OutputApp? {
+        willSet { if newValue != outputApp { releaseAll() } }
+        didSet {
+            store.set(outputApp?.id, forKey: "outputAppID")
+            store.set(outputApp?.name, forKey: "outputAppName")
+            refreshApps()
+        }
+    }
+
+    /// 按下手柄時先把指定的 App 切到最前面；給在背景會忽略鍵盤的遊戲使用。
+    var bringToFront: Bool { didSet { store.set(bringToFront, forKey: "bringToFront") } }
 
     // MARK: 即時狀態
     private(set) var pressedButtons: Set<GamepadButton> = []
@@ -51,7 +73,10 @@ final class GamepadState {
     private(set) var accessibilityGranted = false
     private(set) var dsuClientCount = 0
     private(set) var dsuFailed = false
-    var targetAppName: String?
+    private(set) var frontAppName: String?
+    private(set) var runningApps: [OutputApp] = []
+    /// 指定的 App 目前的 PID；沒有開啟時為 nil。
+    private(set) var outputPID: pid_t?
     var isEditing = false {
         didSet {
             guard isEditing != oldValue else { return }
@@ -79,7 +104,8 @@ final class GamepadState {
     init() {
         store.register(defaults: [
             "keyboardEnabled": true, "dsuEnabled": true, "alwaysOnTop": true, "runInBackground": true,
-            "remoteOptimized": true, "minimumHoldMS": 80.0, "latchMode": false, "minimalMode": false
+            "remoteOptimized": true, "minimumHoldMS": 80.0, "latchMode": false, "minimalMode": false,
+            "bringToFront": false
         ])
         controllerType = ControllerType(rawValue: store.string(forKey: "controllerType") ?? "") ?? .xbox
         labelMode = LabelMode(rawValue: store.string(forKey: "labelMode") ?? "") ?? .both
@@ -91,6 +117,11 @@ final class GamepadState {
         minimumHoldMS = store.double(forKey: "minimumHoldMS")
         latchMode = store.bool(forKey: "latchMode")
         minimalMode = store.bool(forKey: "minimalMode")
+        bringToFront = store.bool(forKey: "bringToFront")
+
+        if let id = store.string(forKey: "outputAppID") {
+            outputApp = OutputApp(id: id, name: store.string(forKey: "outputAppName") ?? id)
+        }
 
         let saved = store.dictionary(forKey: "bindings") as? [String: Int]
         for target in InputTarget.all {
@@ -107,7 +138,36 @@ final class GamepadState {
             }
         }
         refreshAccessibility(prompt: false)
+        refreshApps()
         applyDSU()
+    }
+
+    // MARK: - 輸出目標
+    /// App 開啟、結束或切換到前景時呼叫。
+    func refreshApps() {
+        let me = ProcessInfo.processInfo.processIdentifier
+        let front = NSWorkspace.shared.frontmostApplication
+        frontAppName = front?.processIdentifier == me ? nil : front?.localizedName
+
+        var pids: [String: pid_t] = [:]
+        var apps: [OutputApp] = []
+        for app in NSWorkspace.shared.runningApplications
+        where app.activationPolicy == .regular && app.processIdentifier != me && !app.isTerminated {
+            guard let id = app.bundleIdentifier ?? app.executableURL?.path else { continue }
+            if pids[id] == nil { apps.append(OutputApp(id: id, name: app.localizedName ?? id)) }
+            // 同一個 App 開了好幾份時，沿用原本的那一份。
+            if pids[id] == nil || app.processIdentifier == outputPID { pids[id] = app.processIdentifier }
+        }
+        runningApps = apps.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let pid = outputApp.flatMap { pids[$0.id] }
+        if pid != outputPID { outputPID = pid }
+    }
+
+    /// 目標就在最前面時走一般途徑，直接讀取鍵盤狀態的遊戲也收得到；在背景時才直接送進該程式。
+    private var route: InputOutputEngine.Route? {
+        guard outputApp != nil else { return .front }
+        guard let outputPID else { return nil }
+        return NSWorkspace.shared.frontmostApplication?.processIdentifier == outputPID ? .front : .process(outputPID)
     }
 
     private func applyDSU() {
@@ -226,7 +286,9 @@ final class GamepadState {
 
     private func sendKey(_ target: InputTarget, down: Bool) {
         guard keyboardEnabled, let code = bindings[target.id] else { return }
-        engine.setKey(code, down: down)
+        var route = route
+        if down, bringToFront, case .process(let pid) = route, engine.bringToFront(pid) { route = .front }
+        engine.setKey(code, down: down, route: route)
     }
 
     private func syncDSU() {

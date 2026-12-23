@@ -27,6 +27,13 @@ struct SettingsView: View {
             }
             Section("輸出") {
                 Toggle("鍵盤輸出", isOn: $state.keyboardEnabled)
+                OutputPicker(state: state)
+                if state.outputApp != nil {
+                    Toggle(isOn: $state.bringToFront) {
+                        Text("按下時切到該 App")
+                        Text("有些遊戲在背景會忽略鍵盤，沒反應時請開啟。")
+                    }
+                }
                 LabeledContent("輔助使用權限") {
                     if state.accessibilityGranted {
                         Text("已授權").foregroundStyle(.green)
